@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tìm điểm du lịch Việt Nam</title>
+  <!-- Tailwind CDN (JIT) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+          colors: {
+            brand: {
+              50:"#eef2ff",100:"#e0e7ff",200:"#c7d2fe",300:"#a5b4fc",
+              400:"#818cf8",500:"#6366f1",600:"#4f46e5",700:"#4338ca",
+              800:"#3730a3",900:"#312e81"
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    #map {
+      height: 500px;
+      border-radius: 1.5rem;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 text-slate-900">
+  <div class="max-w-6xl mx-auto p-6">
+    <!-- Header -->
+    <header class="text-center mb-8">
+      <div class="flex items-center justify-center gap-3 mb-3">
+        <div class="h-12 w-12 rounded-2xl bg-brand-600 shadow-lg flex items-center justify-center text-white text-2xl">
+          📍
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight">Khám phá Việt Nam</h1>
+      </div>
+      <p class="text-slate-600">Tìm kiếm địa điểm và khám phá các điểm tham quan thú vị</p>
+    </header>
+
+    <!-- Search Section -->
+    <section class="mb-6">
+      <div class="rounded-3xl p-6 bg-white border border-slate-200 shadow-xl">
+        <form id="searchForm" class="flex flex-col md:flex-row gap-3">
+          <input 
+            id="locationInput" 
+            type="text" 
+            placeholder="Nhập tên địa điểm (VD: Hà Nội, Hồ Chí Minh, Đà Nẵng...)" 
+            class="flex-1 px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100"
+            required
+          />
+          <button 
+            type="submit"
+            class="px-6 py-3 rounded-xl bg-brand-600 text-white font-semibold shadow hover:bg-brand-700 active:scale-[.98] transition-transform"
+          >
+            🔍 Tìm kiếm
+          </button>
+        </form>
+        <div id="statusMessage" class="mt-3 text-sm text-slate-600"></div>
+      </div>
+    </section>
+
+    <!-- Map Section -->
+    <section class="mb-6">
+      <div class="rounded-3xl p-6 bg-white border border-slate-200 shadow-xl">
+        <h2 class="text-xl font-bold mb-4">Bản đồ điểm tham quan</h2>
+        <div id="map"></div>
+      </div>
+    </section>
+
+    <!-- Points of Interest List -->
+    <section>
+      <div class="rounded-3xl p-6 bg-white border border-slate-200 shadow-xl">
+        <h2 class="text-xl font-bold mb-4">Danh sách điểm tham quan</h2>
+        <div id="poiList" class="grid md:grid-cols-2 gap-4">
+          <div class="text-center text-slate-500 py-8 md:col-span-2">
+            Nhập tên địa điểm và nhấn Tìm kiếm để xem các điểm tham quan
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="py-10 text-center text-sm text-slate-500">
+      Khám phá vẻ đẹp Việt Nam 🇻🇳
+    </footer>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  
+  <script>
+    // Initialize map centered on Vietnam
+    const map = L.map('map').setView([16.0544, 108.2022], 6);
+    
+    // Add OpenStreetMap tiles
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    const markers = [];
+    const searchForm = document.getElementById('searchForm');
+    const locationInput = document.getElementById('locationInput');
+    const statusMessage = document.getElementById('statusMessage');
+    const poiList = document.getElementById('poiList');
+
+    // Function to clear all markers
+    function clearMarkers() {
+      markers.forEach(marker => map.removeLayer(marker));
+      markers.length = 0;
+    }
+
+    // Function to show status message
+    function showStatus(message, isError = false) {
+      statusMessage.textContent = message;
+      statusMessage.className = `mt-3 text-sm ${isError ? 'text-red-600' : 'text-slate-600'}`;
+    }
+
+    // Function to create POI card
+    function createPOICard(poi, index) {
+      const card = document.createElement('div');
+      card.className = 'rounded-2xl border border-slate-200 bg-slate-50 p-4 hover:shadow-md transition-shadow';
+      
+      const type = poi.tags?.tourism || poi.tags?.amenity || poi.type || 'Địa điểm';
+      const typeEmoji = {
+        'attraction': '🎯',
+        'museum': '🏛️',
+        'hotel': '🏨',
+        'restaurant': '🍽️',
+        'cafe': '☕',
+        'park': '🌳',
+        'viewpoint': '👁️',
+        'monument': '🗿',
+        'temple': '⛩️',
+        'church': '⛪'
+      };
+      
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex-1">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-2xl">${typeEmoji[type] || '📍'}</span>
+              <h3 class="font-semibold text-slate-900">${poi.tags?.name || poi.display_name || 'Điểm tham quan ' + (index + 1)}</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-2">${poi.display_name || ''}</p>
+            <div class="flex flex-wrap gap-2">
+              ${type ? `<span class="text-xs px-2 py-1 rounded-lg bg-brand-100 text-brand-700">${type}</span>` : ''}
+              ${poi.tags?.cuisine ? `<span class="text-xs px-2 py-1 rounded-lg bg-green-100 text-green-700">${poi.tags.cuisine}</span>` : ''}
+            </div>
+          </div>
+          <button 
+            onclick="map.setView([${poi.lat}, ${poi.lon}], 15)"
+            class="px-3 py-1 text-xs rounded-lg bg-brand-600 text-white hover:bg-brand-700"
+          >
+            Xem
+          </button>
+        </div>
+      `;
+      
+      return card;
+    }
+
+    // Function to search for location and POIs
+    async function searchLocation(locationName) {
+      try {
+        showStatus('🔍 Đang tìm kiếm...');
+        clearMarkers();
+        poiList.innerHTML = '<div class="text-center text-slate-500 py-8 md:col-span-2">Đang tải...</div>';
+
+        // Step 1: Geocode the location
+        const geocodeUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(locationName + ', Vietnam')}&format=json&limit=1`;
+        const geocodeResponse = await fetch(geocodeUrl);
+        const geocodeData = await geocodeResponse.json();
+
+        if (!geocodeData || geocodeData.length === 0) {
+          throw new Error('Không tìm thấy địa điểm. Vui lòng thử tên khác.');
+        }
+
+        const location = geocodeData[0];
+        const lat = parseFloat(location.lat);
+        const lon = parseFloat(location.lon);
+
+        // Center map on location
+        map.setView([lat, lon], 13);
+
+        // Add marker for the searched location
+        const mainMarker = L.marker([lat, lon])
+          .addTo(map)
+          .bindPopup(`<b>${location.display_name}</b>`)
+          .openPopup();
+        markers.push(mainMarker);
+
+        // Step 2: Search for POIs around the location
+        const radius = 2000; // 2km radius
+        const query = `
+[out:json][timeout:60];
+(
+  nwr(around:${radius},${lat},${lon})["tourism"];
+  nwr(around:${radius},${lat},${lon})["amenity"~"cafe|restaurant|museum"];
+);
+out center 20;
+`;
+        
+        await new Promise(resolve => setTimeout(resolve, 1000)); // Rate limiting
+        const poiResponse = await fetch('https://overpass.kumi.systems/api/interpreter', {
+          method: 'POST',
+          headers: {
+            'User-Agent': 'Vietnam-POI-Finder/1.0',
+            'Content-Type': 'text/plain; charset=utf-8'
+          },
+          body: query
+        });
+        
+        if (!poiResponse.ok) {
+          throw new Error(`Lỗi Overpass API: ${poiResponse.status}`);
+        }
+        
+        const poiData = await poiResponse.json();
+        console.log('POI data:', poiData); // Debug
+
+        if (!poiData.elements || poiData.elements.length === 0) {
+          showStatus('✅ Tìm thấy địa điểm nhưng không có điểm tham quan gần đó. Thử tăng bán kính tìm kiếm.');
+          poiList.innerHTML = '<div class="text-center text-slate-500 py-8 md:col-span-2">Không tìm thấy điểm tham quan nào trong bán kính 2km.<br>Vùng này có thể chưa có dữ liệu trên OpenStreetMap.</div>';
+          return;
+        }
+
+        // Get top 5 POIs
+        const pois = poiData.elements.slice(0, 5);
+
+        // Clear POI list
+        poiList.innerHTML = '';
+
+        // Add markers and cards for each POI
+        pois.forEach((poi, index) => {
+          // Get coordinates (handle nodes, ways, and relations)
+          const poiLat = poi.lat || poi.center?.lat;
+          const poiLon = poi.lon || poi.center?.lon;
+          
+          if (!poiLat || !poiLon) {
+            console.warn('Skipping POI without coordinates:', poi);
+            return;
+          }
+          
+          // Add marker to map
+          const marker = L.marker([poiLat, poiLon])
+            .addTo(map)
+            .bindPopup(`<b>${poi.tags?.name || 'Điểm tham quan'}</b><br>${poi.tags?.tourism || poi.tags?.amenity || ''}`);
+          markers.push(marker);
+
+          // Add card to list with coordinates
+          const card = createPOICard({...poi, lat: poiLat, lon: poiLon}, index);
+          poiList.appendChild(card);
+        });
+
+        showStatus(`✅ Tìm thấy ${pois.length} điểm tham quan tại ${location.display_name}`);
+
+      } catch (error) {
+        console.error('Search error:', error);
+        showStatus('❌ ' + error.message, true);
+        poiList.innerHTML = '<div class="text-center text-red-500 py-8 md:col-span-2">' + error.message + '</div>';
+      }
+    }
+
+    // Handle form submission
+    searchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const location = locationInput.value.trim();
+      if (location) {
+        searchLocation(location);
+      }
+    });
+
+    // Initial status
+    showStatus('👋 Nhập tên địa điểm ở Việt Nam để bắt đầu tìm kiếm');
+  </script>
+</body>
+</html>
