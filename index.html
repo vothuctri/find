@@ -68,6 +68,19 @@
       </div>
     </section>
 
+    <!-- Weather Section -->
+    <section class="mb-6" id="weatherSection" style="display: none;">
+      <div class="rounded-3xl p-6 bg-white border border-slate-200 shadow-xl">
+        <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+          <span>🌤️</span>
+          <span>Thời tiết hiện tại</span>
+        </h2>
+        <div id="weatherContent" class="grid md:grid-cols-3 gap-4">
+          <!-- Weather cards will be inserted here -->
+        </div>
+      </div>
+    </section>
+
     <!-- Map Section -->
     <section class="mb-6">
       <div class="rounded-3xl p-6 bg-white border border-slate-200 shadow-xl">
@@ -112,6 +125,8 @@
     const locationInput = document.getElementById('locationInput');
     const statusMessage = document.getElementById('statusMessage');
     const poiList = document.getElementById('poiList');
+    const weatherSection = document.getElementById('weatherSection');
+    const weatherContent = document.getElementById('weatherContent');
 
     // Function to clear all markers
     function clearMarkers() {
@@ -123,6 +138,85 @@
     function showStatus(message, isError = false) {
       statusMessage.textContent = message;
       statusMessage.className = `mt-3 text-sm ${isError ? 'text-red-600' : 'text-slate-600'}`;
+    }
+
+    // Function to get weather emoji
+    function getWeatherEmoji(code) {
+      const weatherCodes = {
+        0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️',
+        45: '🌫️', 48: '🌫️',
+        51: '🌦️', 53: '🌦️', 55: '🌧️',
+        61: '🌧️', 63: '🌧️', 65: '⛈️',
+        71: '🌨️', 73: '🌨️', 75: '❄️',
+        80: '🌦️', 81: '🌧️', 82: '⛈️',
+        95: '⛈️', 96: '⛈️', 99: '⛈️'
+      };
+      return weatherCodes[code] || '🌤️';
+    }
+
+    // Function to fetch and display weather
+    async function fetchWeather(lat, lon, locationName) {
+      try {
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&timezone=Asia/Bangkok`;
+        const response = await fetch(weatherUrl);
+        const data = await response.json();
+        
+        if (!data.current) {
+          throw new Error('Không thể lấy dữ liệu thời tiết');
+        }
+
+        const current = data.current;
+        const weatherEmoji = getWeatherEmoji(current.weather_code);
+        
+        weatherContent.innerHTML = `
+          <div class="rounded-2xl border border-slate-200 bg-gradient-to-br from-blue-50 to-blue-100 p-5">
+            <div class="text-center">
+              <div class="text-5xl mb-2">${weatherEmoji}</div>
+              <div class="text-3xl font-bold text-slate-900">${current.temperature_2m}°C</div>
+              <div class="text-sm text-slate-600 mt-1">Nhiệt độ thực tế</div>
+            </div>
+          </div>
+          
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-600">🌡️ Cảm giác như</span>
+                <span class="font-semibold">${current.apparent_temperature}°C</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-600">💧 Độ ẩm</span>
+                <span class="font-semibold">${current.relative_humidity_2m}%</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-600">🌧️ Lượng mưa</span>
+                <span class="font-semibold">${current.precipitation} mm</span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-600">💨 Tốc độ gió</span>
+                <span class="font-semibold">${current.wind_speed_10m} km/h</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-600">📍 Địa điểm</span>
+                <span class="font-semibold text-sm truncate">${locationName.split(',')[0]}</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-600">🕐 Cập nhật</span>
+                <span class="font-semibold text-xs">${new Date().toLocaleTimeString('vi-VN')}</span>
+              </div>
+            </div>
+          </div>
+        `;
+        
+        weatherSection.style.display = 'block';
+      } catch (error) {
+        console.error('Weather error:', error);
+        weatherSection.style.display = 'none';
+      }
     }
 
     // Function to create POI card
@@ -198,6 +292,9 @@
           .bindPopup(`<b>${location.display_name}</b>`)
           .openPopup();
         markers.push(mainMarker);
+
+        // Fetch weather data
+        await fetchWeather(lat, lon, location.display_name);
 
         // Step 2: Search for POIs around the location
         const radius = 2000; // 2km radius
